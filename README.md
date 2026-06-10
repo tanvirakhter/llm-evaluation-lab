@@ -96,3 +96,7 @@ The profile is deliberately realistic: strong on facts and safety, weakest on bi
 4. **Statistical honesty.** With n=2 per category, the means above carry enormous uncertainty. Add bootstrap confidence intervals to the results table so small differences stop looking like findings.
 5. **Position and verbosity bias probes for the judge.** Before trusting pairwise comparisons, test whether the judge prefers longer answers or the first-presented option, and randomise accordingly.
 6. **`metrics/` implementations.** Add reference-free automated metrics (self-consistency sampling for the consistency category, embedding-distance checks for paraphrase agreement) to reduce dependence on judged scores.
+
+## License
+
+MIT - see [LICENSE](LICENSE). Copyright (c) 2026 Tanvir Akhter Shakib.

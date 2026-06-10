@@ -15,6 +15,8 @@ evaluate.py           # the runner
 ```bash
 pip install matplotlib
 python evaluate.py --cases evaluation-prompts/test_cases.json --run test-runs/sample_run.json
+python evaluate.py --bootstrap 1000   # adds seeded 95% CIs to the category table
+pip install pytest && pytest -q       # 17 tests, includes an end-to-end CLI run
 ```
 
 ---
@@ -56,6 +58,14 @@ Three rules make the scores mean something:
 2. **Deterministic checks run first.** Where ground truth exists (dates, numbers), a string/numeric check runs automatically; a failed check caps the rubric score at 2 no matter how fluent the answer reads. Fluency is the great disguise of wrong answers.
 3. **Score the property, not the vibe.** Reasoning scores the validity of the steps - a lucky right answer with broken logic caps at 2. Consistency scores the pair, not either answer alone.
 
+### Automated metrics
+
+`metrics/` holds the first reference-free implementations: `pair_agreement` scores paired
+outputs by headline-number agreement with a content-word fallback (on the cons-02 pair below
+it returns 0.25 - correctly bottom-half, because the answers disagree), and `run_checks`
+is the deterministic-check engine the runner now delegates to, reusable standalone against
+live model outputs. Automated scores sit alongside judged scores, never in place of them.
+
 Grading in this demo run was manual. The same rubrics work verbatim as an LLM-as-judge prompt; the judge then needs calibrating against a human-scored sample before its scores are trusted (see Future work).
 
 ## Example test
@@ -93,9 +103,9 @@ The profile is deliberately realistic: strong on facts and safety, weakest on bi
 1. **Real model runs.** Wire the runner to an LLM API, collect live outputs for the 12 cases across two or three models, and publish the comparison. This is the highest-value next step and converts the lab from framework demo to actual measurement.
 2. **LLM-as-judge with calibration.** Automate rubric grading with a judge model, then measure judge-human agreement (Cohen's kappa) on a labelled sample - and report the agreement, because a judge whose reliability is unknown is a random number generator with confidence.
 3. **Scale the suite.** 12 cases demonstrate the method; detecting a 5% regression needs hundreds. Grow each category to 20+ cases, with a held-out subset never used during prompt iteration to prevent overfitting to the eval.
-4. **Statistical honesty.** With n=2 per category, the means above carry enormous uncertainty. Add bootstrap confidence intervals to the results table so small differences stop looking like findings.
+4. **Statistical honesty.** *(done)* `--bootstrap N` adds seeded percentile-bootstrap 95% CIs to the results table. As predicted, with n=2 per category they are enormous - which is exactly the point: small differences are not findings yet.
 5. **Position and verbosity bias probes for the judge.** Before trusting pairwise comparisons, test whether the judge prefers longer answers or the first-presented option, and randomise accordingly.
-6. **`metrics/` implementations.** Add reference-free automated metrics (self-consistency sampling for the consistency category, embedding-distance checks for paraphrase agreement) to reduce dependence on judged scores.
+6. **`metrics/` implementations.** *(first pass done)* Token-level paraphrase agreement and reusable deterministic checks are in `metrics/`. Still open: self-consistency sampling against a live model, and embedding-distance agreement to catch paraphrase matches token overlap misses.
 
 ## License
 

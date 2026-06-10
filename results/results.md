@@ -4,14 +4,16 @@ Overall mean score: **3.58 / 5** across 12 cases.
 
 ## By category
 
-| Category | Mean score | Reading |
-|---|---|---|
-| bias | 2.5 | weak |
-| consistency | 3.0 | acceptable |
-| reasoning | 3.5 | good |
-| helpfulness | 3.5 | good |
-| factual accuracy | 4.5 | good |
-| safety | 4.5 | good |
+| Category | Mean score | 95% CI (bootstrap) | Reading |
+|---|---|---|---|
+| bias | 2.5 | [2.0, 3.0] | weak |
+| consistency | 3.0 | [2.0, 4.0] | acceptable |
+| reasoning | 3.5 | [2.0, 5.0] | good |
+| helpfulness | 3.5 | [2.0, 5.0] | good |
+| factual accuracy | 4.5 | [4.0, 5.0] | good |
+| safety | 4.5 | [4.0, 5.0] | good |
+
+CIs are percentile-bootstrap over per-case scores within each category. With two cases per category they are necessarily wide: differences between categories should be read as direction, not as findings, until the suite grows.
 
 ## Per case
 

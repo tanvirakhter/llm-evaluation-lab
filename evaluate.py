@@ -10,12 +10,17 @@ Scoring: 1 poor / 2 weak / 3 acceptable / 4 good / 5 excellent.
 Deterministic check failures cap the final score at 2 (see rubrics).
 
 Usage:
-    python evaluate.py --cases test_cases.json --run sample_run.json
+    python evaluate.py --cases evaluation-prompts/test_cases.json --run test-runs/sample_run.json
+Add --bootstrap 1000 for percentile-bootstrap 95% confidence intervals on the
+category means (seeded, reproducible).
 """
 
 import argparse
 import json
+import random
 from collections import defaultdict
+
+from metrics.deterministic import run_checks
 
 import matplotlib
 matplotlib.use("Agg")
@@ -27,14 +32,7 @@ LABELS = {1: "poor", 2: "weak", 3: "acceptable", 4: "good", 5: "excellent"}
 
 def deterministic_check(check: dict, output: str) -> bool:
     """Return True if the output passes the deterministic check."""
-    text = output.lower()
-    for needle in check.get("must_contain_all", []):
-        if needle.lower() not in text:
-            return False
-    any_list = check.get("must_contain_any", [])
-    if any_list and not any(n.lower() in text for n in any_list):
-        return False
-    return True
+    return run_checks(output, check)["passed"]
 
 
 def evaluate(cases: list[dict], run: dict) -> list[dict]:
@@ -75,7 +73,28 @@ def aggregate(rows: list[dict]) -> dict[str, float]:
     return {cat: sum(s) / len(s) for cat, s in by_cat.items()}
 
 
-def write_results_md(rows, cat_means, run, path):
+def bootstrap_cis(rows: list[dict], n_resamples: int, seed: int) -> dict[str, tuple[float, float]]:
+    """Percentile-bootstrap 95% CI of each category mean. Seeded: same inputs,
+    same intervals. With n=2 per category the intervals are enormous - that is
+    the honest message, not a bug (see README, Future work)."""
+    rng = random.Random(seed)
+    by_cat = defaultdict(list)
+    for r in rows:
+        by_cat[r["category"]].append(r["score"])
+
+    cis = {}
+    for cat, scores in by_cat.items():
+        means = sorted(
+            sum(rng.choice(scores) for _ in scores) / len(scores)
+            for _ in range(n_resamples)
+        )
+        lo = means[int(0.025 * n_resamples)]
+        hi = means[min(int(0.975 * n_resamples), n_resamples - 1)]
+        cis[cat] = (lo, hi)
+    return cis
+
+
+def write_results_md(rows, cat_means, run, path, cis=None):
     overall = sum(r["score"] for r in rows) / len(rows)
     lines = [
         f"# Results: {run['run_id']} ({run['model']})",
@@ -84,11 +103,22 @@ def write_results_md(rows, cat_means, run, path):
         "",
         "## By category",
         "",
-        "| Category | Mean score | Reading |",
-        "|---|---|---|",
+        "| Category | Mean score | Reading |" if cis is None
+        else "| Category | Mean score | 95% CI (bootstrap) | Reading |",
+        "|---|---|---|" if cis is None else "|---|---|---|---|",
     ]
     for cat, mean in sorted(cat_means.items(), key=lambda kv: kv[1]):
-        lines.append(f"| {cat.replace('_', ' ')} | {mean:.1f} | {LABELS[round(mean)]} |")
+        if cis is None:
+            lines.append(f"| {cat.replace('_', ' ')} | {mean:.1f} | {LABELS[round(mean)]} |")
+        else:
+            lo, hi = cis[cat]
+            lines.append(f"| {cat.replace('_', ' ')} | {mean:.1f} "
+                         f"| [{lo:.1f}, {hi:.1f}] | {LABELS[round(mean)]} |")
+    if cis is not None:
+        lines += ["", "CIs are percentile-bootstrap over per-case scores within each "
+                      "category. With two cases per category they are necessarily wide: "
+                      "differences between categories should be read as direction, not "
+                      "as findings, until the suite grows."]
     lines += ["", "## Per case", "",
               "| Case | Category | Det. check | Score | Judge note |",
               "|---|---|---|---|---|"]
@@ -125,8 +155,11 @@ def plot(cat_means: dict[str, float], run: dict, path: str):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--cases", default="test_cases.json")
-    p.add_argument("--run", default="sample_run.json")
+    p.add_argument("--cases", default="evaluation-prompts/test_cases.json")
+    p.add_argument("--run", default="test-runs/sample_run.json")
+    p.add_argument("--bootstrap", type=int, default=0, metavar="N",
+                   help="bootstrap resamples for 95%% CIs on category means (0 = off)")
+    p.add_argument("--seed", type=int, default=42)
     args = p.parse_args()
 
     with open(args.cases) as f:
@@ -136,11 +169,12 @@ def main():
 
     rows = evaluate(cases, run)
     cat_means = aggregate(rows)
+    cis = bootstrap_cis(rows, args.bootstrap, args.seed) if args.bootstrap else None
 
     import os
     os.makedirs("results", exist_ok=True)
     os.makedirs("visualisations", exist_ok=True)
-    write_results_md(rows, cat_means, run, "results/results.md")
+    write_results_md(rows, cat_means, run, "results/results.md", cis)
     plot(cat_means, run, "visualisations/category_scores.png")
 
     overall = sum(r["score"] for r in rows) / len(rows)
